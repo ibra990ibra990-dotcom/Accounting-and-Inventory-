@@ -1,0 +1,36 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip project
+        run: |
+          unzip -q erp-project.zip -d project
+          if [ -f ads-mode.txt ]; then cp ads-mode.txt project/ads-mode.txt; fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build APK
+        working-directory: project
+        run: |
+          MODE=$(tr -d ' \r\n' < ads-mode.txt)
+          if [ "$MODE" = "live" ]; then T=false; else T=true; fi
+          gradle assembleRelease --no-daemon --stacktrace -PadsTest=$T
+      - uses: actions/upload-artifact@v4
+        with:
+          name: erp-apk
+          path: project/app/build/outputs/apk/release/*.apk
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "build-${{ github.run_number }}" project/app/build/outputs/apk/release/*.apk --title "APK ${{ github.run_number }}" --notes "ERP build ${{ github.run_number }}"
